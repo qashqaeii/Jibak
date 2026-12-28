@@ -26,6 +26,13 @@ class VoiceTransactionParserTest {
         assertEquals(LedgerKind.EXPENSE, draft.kind)
         assertNull(draft.amount)
     }
+    @Test fun ignoresQuantitiesBeforeCurrency() {
+        val draft = VoiceTransactionParser.parse("خرید ۳ کیلو سیب ۲۰۰ هزار تومان")
+        assertEquals("200000", draft.amount)
+    }
+    @Test fun doesNotGuessFractionalSpokenAmounts() {
+        assertNull(VoiceTransactionParser.parse("هزینه یک و نیم میلیون").amount)
+    }
     @Test fun rejectsZero() {
         assertNull(VoiceTransactionParser.parse("هزینه صفر تومان").amount)
     }

@@ -41,48 +41,52 @@ internal object VoiceTransactionParser {
     private fun extractAmount(text: String): Long? {
         val tokens = Regex("[0-9۰-۹٠-٩][0-9۰-۹٠-٩,٬]*|[آ-ی]+")
             .findAll(text).map { it.value }.toList()
+        var fallback: Long? = null
         for (start in tokens.indices) {
-            if (tokens[start] !in small && tokens[start] !in scales &&
-                !tokens[start].first().isDigit() && tokens[start].first() !in '۰'..'۹') continue
+            val first = tokens[start]
+            if (first !in small && first.firstOrNull()?.isDigit() != true) continue
             var total = 0L
             var group = 0L
             var hasNumber = false
+            var hasScale = false
             var lastScale = Long.MAX_VALUE
             for (i in start until tokens.size) {
                 val token = tokens[i]
                 if (token == "و" && hasNumber) continue
-                val numeric = if (token.first().isDigit() || token.first() in '۰'..'۹' ||
-                    token.first() in '٠'..'٩') parseTomanDraft(token) else small[token]
+                val number = if (token.firstOrNull()?.isDigit() == true)
+                    parseTomanDraft(token) else small[token]
                 when {
-                    numeric != null -> {
-                        group = runCatching { Math.addExact(group, numeric) }.getOrNull() ?: break
+                    number != null -> {
+                        group = runCatching { Math.addExact(group, number) }.getOrNull() ?: break
                         hasNumber = true
                     }
                     token in scales && hasNumber && scales.getValue(token) < lastScale -> {
                         val scale = scales.getValue(token)
-                        total = runCatching { Math.addExact(total, Math.multiplyExact(group, scale)) }.getOrNull() ?: break
+                        total = runCatching {
+                            Math.addExact(total, Math.multiplyExact(group, scale))
+                        }.getOrNull() ?: break
                         group = 0L
+                        hasScale = true
                         lastScale = scale
                     }
-                    token in setOf("تومان", "تومن", "تومانی", "ریال") -> {
-                        if (hasNumber) {
-                            val value = runCatching { Math.addExact(total, group) }.getOrNull()
-                            return if (token == "ریال") value?.div(10) else value
-                        }
-                        break
+                    token in setOf("تومان", "تومن", "تومانی", "ریال") && hasNumber -> {
+                        val value = runCatching { Math.addExact(total, group) }.getOrNull()
+                        return if (token == "ریال") value?.div(10) else value
                     }
                     else -> break
                 }
-                if (hasNumber) {
-                    val candidate = runCatching { Math.addExact(total, group) }.getOrNull()
-                    // The next token may still specify a scale, so retain this as fallback.
-                    if (i + 1 >= tokens.size || (tokens[i + 1] != "و" &&
-                        tokens[i + 1] !in small && tokens[i + 1] !in scales)) {
-                        if (candidate != null && candidate > 0L) return candidate
-                    }
-                }
+            }
+            val candidate = runCatching { Math.addExact(total, group) }.getOrNull()
+            // Prefer amounts with a currency label. Without one, only infer values
+            // containing a magnitude word or a large explicit numeric amount.
+            // Never mistake «۳ کیلو» or «۲ عدد» for a transaction amount.
+            if (candidate != null && candidate > 0L &&
+                (hasScale || (first.firstOrNull()?.isDigit() == true && candidate >= 1_000L))
+            ) {
+                fallback = fallback ?: candidate
             }
         }
-        return null
+        return fallback
     }
+
 }

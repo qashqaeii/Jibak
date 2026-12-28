@@ -39,6 +39,12 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v4
       - run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Rust Android cross-compilation for TinyASR v10
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --version 4.1.2 --locked
+          sdkmanager --install "ndk;27.2.12479018"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'

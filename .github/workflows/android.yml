@@ -37,7 +37,7 @@ jobs:
       - name: Rust Android cross-compilation for TinyASR v10
         run: |
           rustup toolchain install stable --profile minimal
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
           cargo install cargo-ndk --version 4.1.2 --locked
           sdkmanager --install "ndk;27.2.12479018"
       - name: Gradle 8.13
