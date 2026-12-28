@@ -36,4 +36,16 @@ class VoiceTransactionParserTest {
     @Test fun rejectsZero() {
         assertNull(VoiceTransactionParser.parse("هزینه صفر تومان").amount)
     }
+    @Test fun matchesExplicitTransferAccounts() {
+        val accounts = listOf("a" to "ملت", "b" to "پس انداز")
+        val speech = "انتقال دویست هزار تومان از حساب ملت به حساب پس انداز"
+        assertEquals("a", VoiceTransactionParser.accountId(speech, accounts, false))
+        assertEquals("b", VoiceTransactionParser.accountId(speech, accounts, true))
+    }
+    @Test fun refusesAmbiguousAccountNames() {
+        assertNull(VoiceTransactionParser.accountId("از حساب ملت", listOf("a" to "ملت", "b" to "ملت"), false))
+    }
+    @Test fun suggestsFoodCategory() {
+        assertEquals("خوراک", VoiceTransactionParser.categorySuggestion("هزینه ناهار", false))
+    }
 }

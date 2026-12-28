@@ -2259,15 +2259,22 @@ private fun AddTransactionDialog(
                         }
                         draft.amount?.let { amount = it }
                         note = draft.note
-                        if (kind == LedgerKind.EXPENSE) {
-                            val suggestion = when {
-                                Regex("فراز|اسمس|پیامک|اشتراک|اینترنت").containsMatchIn(speech) -> "قبوض و ارتباطات"
-                                Regex("تاکسی|بنزین|اسنپ").containsMatchIn(speech) -> "حمل‌ونقل"
-                                Regex("ناهار|شام|رستوران|میوه").containsMatchIn(speech) -> "خوراک"
-                                Regex("دارو|پزشک").containsMatchIn(speech) -> "سلامت"
-                                else -> null
+                        val namedAccounts = accounts.map { it.id to it.title }
+                        val from = VoiceTransactionParser.accountId(speech, namedAccounts, false)
+                        val to = VoiceTransactionParser.accountId(speech, namedAccounts, true)
+                        when (kind) {
+                            LedgerKind.INCOME -> to?.let { sourceId = it }
+                            LedgerKind.EXPENSE -> from?.let { sourceId = it }
+                            LedgerKind.TRANSFER -> {
+                                from?.let { sourceId = it }
+                                if (to != null && to != sourceId) targetId = to
+                                if (targetId == sourceId) targetId = ""
                             }
-                            if (suggestion != null && isSelectableCategory(suggestion, false, customCategories)) category = suggestion
+                        }
+                        if (kind != LedgerKind.TRANSFER) {
+                            val income = kind == LedgerKind.INCOME
+                            val suggestion = VoiceTransactionParser.categorySuggestion(speech, income)
+                            if (suggestion != null && isSelectableCategory(suggestion, income, customCategories)) category = suggestion
                         }
                     },
                 )

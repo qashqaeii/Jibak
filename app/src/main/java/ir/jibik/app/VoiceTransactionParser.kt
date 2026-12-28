@@ -39,6 +39,29 @@ internal object VoiceTransactionParser {
         return VoiceTransactionDraft(kind, amount, note.take(180))
     }
 
+    /** Match only explicitly named accounts, never guess from a partial name. */
+    fun accountId(transcript: String, accounts: List<Pair<String, String>>, destination: Boolean): String? {
+        val text = clean(transcript)
+        val prefix = if (destination) "(?:به|داخل|در)" else "(?:از)"
+        val matches = accounts.filter { (_, title) ->
+            val name = clean(title).trim()
+            name.isNotEmpty() && Regex("(?:^|\\s)$prefix\\s+(?:حساب\\s+)?"+Regex.escape(name)+"(?=$|\\s|[،,.])").containsMatchIn(text)
+        }
+        return matches.singleOrNull()?.first
+    }
+
+    fun categorySuggestion(transcript: String, income: Boolean): String? {
+        val text = clean(transcript)
+        if (income) return if (Regex("حقوق|دستمزد").containsMatchIn(text)) "حقوق و دستمزد" else null
+        return when {
+            Regex("فراز|اسمس|پیامک|اشتراک|اینترنت").containsMatchIn(text) -> "قبوض و ارتباطات"
+            Regex("تاکسی|بنزین|اسنپ|اتوبوس|مترو").containsMatchIn(text) -> "حمل‌ونقل"
+            Regex("ناهار|شام|رستوران|میوه|صبحانه|سوپرمارکت").containsMatchIn(text) -> "خوراک"
+            Regex("دارو|پزشک|درمان").containsMatchIn(text) -> "سلامت"
+            else -> null
+        }
+    }
+
     private fun extractAmount(text: String): Long? {
         if (Regex("(?:نیم|ممیز|منفی|اعشار)|[٫.]").containsMatchIn(text)) return null
         val tokens = Regex("[0-9۰-۹٠-٩][0-9۰-۹٠-٩,٬]*|[آ-ی]+")
