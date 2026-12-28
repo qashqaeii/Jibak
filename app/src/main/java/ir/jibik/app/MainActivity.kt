@@ -1445,66 +1445,20 @@ private fun Home(
     onAi: () -> Unit,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().liquidBackdrop().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         BrandHeader()
         BalanceCard(summary, amountsVisible, onToggleAmounts)
-        spendableCard()
-        JibikSectionTitle("ثبت سریع", "کارهای روزمره، بدون فرم‌های طولانی")
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val fontScale = LocalDensity.current.fontScale
-            val stacked = maxWidth < 315.dp || fontScale >= 1.65f
-            val compact = maxWidth < 430.dp || fontScale >= 1.25f
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (stacked) {
-                    JibikWideQuickAction(
-                        title = "ثبت هزینه", subtitle = "مخارج روزانه",
-                        artwork = JiboArtwork.TRANSACTIONS,
-                        onClick = onNewExpense,
-                    )
-                    JibikWideQuickAction(
-                        title = "ثبت درآمد", subtitle = "دریافتی‌ها",
-                        artwork = JiboArtwork.ACCOUNTS,
-                        onClick = onNewIncome,
-                    )
-                } else {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        JibikQuickAction(
-                            title = "ثبت هزینه", subtitle = "مخارج روزانه",
-                            artwork = JiboArtwork.TRANSACTIONS,
-                            onClick = onNewExpense, modifier = Modifier.weight(1f),
-                        )
-                        JibikQuickAction(
-                            title = "ثبت درآمد", subtitle = "دریافتی‌ها",
-                            artwork = JiboArtwork.ACCOUNTS,
-                            onClick = onNewIncome, modifier = Modifier.weight(1f),
-                        )
-                        if (!compact) {
-                            JibikQuickAction(
-                                title = "خرید منزل", subtitle = "چند قلم کالا",
-                                artwork = JiboArtwork.PURCHASE,
-                                onClick = onItemizedPurchase,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-                if (compact || stacked) {
-                    JibikWideQuickAction(
-                        title = "ثبت خرید چندقلمی",
-                        subtitle = "برای هر کالا، مبلغ و دسته جداگانه",
-                        artwork = JiboArtwork.PURCHASE,
-                        onClick = onItemizedPurchase,
-                    )
-                }
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onNewExpense, modifier = Modifier.weight(1f)) { Text("− ثبت هزینه", fontSize = 13.sp) }
+            OutlinedButton(onClick = onNewIncome, modifier = Modifier.weight(1f)) { Text("+ ثبت درآمد", fontSize = 13.sp) }
         }
-        JibikSectionTitle("خلاصه " + monthTitle, "درآمد و هزینه همین ماه")
+        TextButton(onClick = onItemizedPurchase, modifier = Modifier.fillMaxWidth()) {
+            Text("ثبت خرید چندقلمی", fontSize = 12.sp)
+        }
+        JibikSectionTitle("خلاصه " + monthTitle)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("درآمد", monthTotals.incomeToman, Mint, Modifier.weight(1f), amountsVisible)
             MetricCard("هزینه", monthTotals.expenseToman, Coral, Modifier.weight(1f), amountsVisible)
@@ -1572,6 +1526,24 @@ private fun Home(
                 }
             }
         }
+        JibikSectionTitle(
+            title = "آخرین تراکنش‌ها",
+            
+            trailing = {
+                TextButton(onClick = onAllTransactions) {
+                    Text("همه", fontSize = 12.sp)
+                }
+            },
+        )
+        if (records.isEmpty()) EmptyTransactions(onNewExpense)
+        else records.take(3).forEach { record ->
+            TransactionCard(
+                record,
+                onClick = { onTransactionClick(record) },
+                amountsVisible = amountsVisible,
+            )
+        }
+        spendableCard()
         SpendingByCategory(
             categories = categorySpending,
             total = monthTotals.expenseToman,
@@ -1596,24 +1568,7 @@ private fun Home(
                 JibikChevronIcon(color = Forest)
             }
         }
-        JibikSectionTitle(
-            title = "آخرین تراکنش‌ها",
-            subtitle = "مرور سریع فعالیت‌های مالی",
-            trailing = {
-                TextButton(onClick = onAllTransactions) {
-                    Text("همه", fontSize = 12.sp)
-                }
-            },
-        )
-        if (records.isEmpty()) EmptyTransactions(onNewExpense)
-        else records.take(3).forEach { record ->
-            TransactionCard(
-                record,
-                onClick = { onTransactionClick(record) },
-                amountsVisible = amountsVisible,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(64.dp))
     }
 }
 
@@ -1693,10 +1648,9 @@ private fun BrandHeader() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            JibikBrandLogo(Modifier.size(50.dp))
+            JibikBrandLogo(Modifier.size(34.dp))
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("جیبیک", fontWeight = FontWeight.ExtraBold, fontSize = 25.sp, color = Forest)
-                Text("دستیار مالی مهربونت", color = Quiet, fontSize = 12.sp)
+                Text("جیبیک", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Forest)
             }
         }
     }
@@ -1709,47 +1663,19 @@ private fun BalanceCard(
     amountsVisible: Boolean,
     onToggleAmounts: () -> Unit,
 ) {
-    JibikHero(Modifier.fillMaxWidth(), illustration = JiboArtwork.HOME) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text("مجموع موجودی حساب‌ها", color = Color(0xFFDCF3EA), fontSize = 13.sp)
-                Text("دارایی ثبت‌شده تا امروز", color = Color(0xFFB9DDD1), fontSize = 11.sp)
+    androidx.compose.material3.Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("مجموع موجودی حساب‌ها", color = Quiet, fontSize = 12.sp)
+                TextButton(onClick = onToggleAmounts) { Text(if (amountsVisible) "مخفی‌کردن" else "نمایش", fontSize = 12.sp) }
             }
-            TextButton(
-                onClick = onToggleAmounts,
-                modifier = Modifier.semantics {
-                    stateDescription = if (amountsVisible) "مبالغ نمایان‌اند"
-                        else "مبالغ پنهان‌اند"
-                    contentDescription = if (amountsVisible)
-                        "مخفی‌کردن مبالغ صفحه خانه" else "نمایش مبالغ صفحه خانه"
-                },
-            ) {
-                Text(
-                    if (amountsVisible) "مخفی‌کردن" else "نمایش",
-                    color = Color.White, fontSize = 12.sp,
-                )
-            }
-        }
-        JibikHeroAmount(
-            amount = jibikPrivateAmount(money(summary.balanceToman), amountsVisible),
-            accessibilityLabel = if (amountsVisible) money(summary.balanceToman)
-                else "مجموع موجودی حساب‌ها پنهان است",
-        )
-        HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Text("همه حساب‌های شخصی", modifier = Modifier.weight(1f), color = Color(0xFFE4F4ED), fontSize = 11.sp)
-            Text("به‌روزرسانی با هر تراکنش", modifier = Modifier.weight(1f), textAlign = TextAlign.End, color = Color(0xFFE4F4ED), fontSize = 11.sp)
+            Text(jibikPrivateAmount(money(summary.balanceToman), amountsVisible),
+                color = MaterialTheme.colorScheme.onSurface, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp)
         }
     }
 }
