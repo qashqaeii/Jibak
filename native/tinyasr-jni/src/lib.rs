@@ -1,0 +1,59 @@
+//! Jibik pilot: one-shot on-device Persian transcription. No microphone or network in Rust.
+//! JNI only accepts temporary PCM from the Android app; no recordings are persisted.
+use jni::objects::{JClass, JShortArray, JString};
+use jni::sys::jstring;
+use jni::JNIEnv;
+use tinyasr::{Models, Transcription, Word};
+
+fn append_words(out: &mut String, words: Vec<Word>) {
+    for word in words {
+        if !word.join && !out.is_empty() && !out.ends_with('\n') {
+            out.push(' ');
+        }
+        out.push_str(&word.text);
+    }
+}
+
+fn recognise(env: &mut JNIEnv, model: JString, vad: JString, pcm: JShortArray) -> Result<String, String> {
+    let model_path: String = env.get_string(&model).map_err(|e| e.to_string())?.into();
+    let vad_path: String = env.get_string(&vad).map_err(|e| e.to_string())?.into();
+    let size = env.get_array_length(&pcm).map_err(|e| e.to_string())? as usize;
+    if !(8_000..=16_000 * 30).contains(&size) {
+        return Err("audio duration must be between 0.5 and 30 seconds".into());
+    }
+    let mut samples = vec![0i16; size];
+    env.get_short_array_region(&pcm, 0, &mut samples).map_err(|e| e.to_string())?;
+    let mut models = Models::load_file(&model_path, &vad_path).map_err(str::to_string)?;
+    models.set_threads(2);
+    let mut transcript = Transcription::new(&models, "fa", 4)?;
+    let mut result = String::new();
+    // Stream one second at a time into the bounded-window full-context recognizer.
+    for part in samples.chunks(16_000) {
+        let floats: Vec<f32> = part.iter().map(|s| *s as f32 / 32768.0).collect();
+        transcript.push(&floats);
+        for words in transcript.by_ref() {
+            append_words(&mut result, words);
+        }
+    }
+    transcript.finish();
+    for words in transcript {
+        append_words(&mut result, words);
+    }
+    Ok(result.trim().to_owned())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_ir_jibik_app_TinyAsrNative_transcribe(
+    mut env: JNIEnv,
+    _class: JClass,
+    model: JString,
+    vad: JString,
+    pcm: JShortArray,
+) -> jstring {
+    let output = recognise(&mut env, model, vad, pcm)
+        .unwrap_or_else(|error| format!("TINYASR_ERROR:{}", error));
+    match env.new_string(output) {
+        Ok(value) => value.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}

@@ -2247,6 +2247,20 @@ private fun AddTransactionDialog(
                         }
                     },
                 )
+                TinyAsrVoiceInput(
+                    enabled = !isSaving,
+                    onRecognized = { speech ->
+                        val draft = VoiceTransactionParser.parse(speech)
+                        draft.kind?.let { selected ->
+                            if (selected != LedgerKind.TRANSFER || accounts.size > 1) {
+                                kind = selected
+                                category = if (selected == LedgerKind.INCOME) "حقوق و دستمزد" else "خوراک"
+                            }
+                        }
+                        draft.amount?.let { amount = it }
+                        note = draft.note
+                    },
+                )
                 if (accounts.size < 2) {
                     JibikFormHint("برای انتقال پول بین حساب‌ها باید حداقل دو حساب داشته باشی.")
                 }

@@ -34,6 +34,12 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Rust Android cross-compilation for TinyASR v10
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --version 4.1.2 --locked
+          sdkmanager --install "ndk;27.2.12479018"
       - name: Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:

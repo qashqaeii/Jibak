@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Bump for every distributable update; never change applicationId.
-        versionCode = 7
-        versionName = "0.1.6"
+        versionCode = 8
+        versionName = "0.1.7"
         // Direct distribution: no access to SMS inbox or background messages.
         buildConfigField("boolean", "BANK_SMS_AVAILABLE", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -42,6 +42,8 @@ android {
         }
     }
 
+    sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/tinyasr/jniLibs"))
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -58,6 +60,16 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 }
+
+val buildTinyAsrAndroid = tasks.register<Exec>("buildTinyAsrAndroid") {
+    workingDir = rootProject.projectDir
+    commandLine("bash", "scripts/build_tinyasr_android.sh")
+    inputs.file(rootProject.file("native/tinyasr-jni/Cargo.toml"))
+    inputs.file(rootProject.file("native/tinyasr-jni/src/lib.rs"))
+    outputs.dir(layout.buildDirectory.dir("generated/tinyasr/jniLibs"))
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+    .configureEach { dependsOn(buildTinyAsrAndroid) }
 
 kotlin {
     jvmToolchain(17)
