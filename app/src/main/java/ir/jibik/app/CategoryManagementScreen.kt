@@ -261,6 +261,7 @@ internal fun NewCustomCategoryDialog(
                         parentPath = ""
                     },
                 )
+                TinyAsrVoiceInput(enabled = !isSaving, hint = "نام دسته را بگو") { title = it.take(40) }
                 OutlinedTextField(
                     value = title, onValueChange = { title = it.take(40) },
                     label = { Text("نام دسته جدید") },

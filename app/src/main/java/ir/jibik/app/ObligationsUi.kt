@@ -341,6 +341,7 @@ internal fun NewObligationDialog(
                         }
                     }
                 }
+                TinyAsrVoiceInput(enabled = !isSaving, hint = "عنوان تعهد را بگو") { title = it.take(70) }
                 OutlinedTextField(
                     value = title, onValueChange = { title = it.take(70) },
                     modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -378,6 +379,7 @@ internal fun NewObligationDialog(
                     singleLine = true,
                     enabled = !isSaving,
                 )
+                TinyAsrVoiceInput(enabled = !isSaving, hint = "توضیحات را بگو") { note = it.take(250) }
                 OutlinedTextField(
                     value = note, onValueChange = { note = it.take(250) },
                     modifier = Modifier.fillMaxWidth(),

@@ -294,6 +294,7 @@ internal fun ItemizedPurchaseDialog(
                 ) {
                     Text(if (drafts.size == 20) "حداکثر ۲۰ قلم" else "＋ افزودن قلم دیگر (${drafts.size}/۲۰)")
                 }
+                TinyAsrVoiceInput(enabled = true, hint = "نام فروشگاه یا توضیحات را بگو") { note = it.take(200) }
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(200) },

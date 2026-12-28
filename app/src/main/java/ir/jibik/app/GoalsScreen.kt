@@ -238,6 +238,7 @@ internal fun NewGoalDialog(
                     "هر هدف به یک حساب اختصاصی وصل می‌شه؛ " +
                         "پس‌انداز رو دوبار حساب نمی‌کنیم.",
                 )
+                TinyAsrVoiceInput(enabled = !isSaving, hint = "نام هدف را بگو") { title = it.take(60) }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(60) },

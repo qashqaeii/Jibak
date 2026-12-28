@@ -274,6 +274,7 @@ internal fun CreateAccountDialog(
                 JibikFormHint(
                     "موجودی حساب‌هات جدا ثبت می‌شه تا انتقال پول دوباره‌شماری نشه.",
                 )
+                TinyAsrVoiceInput(enabled = !isSaving, hint = "نام حساب را بگو") { title = it.take(48) }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(48) },

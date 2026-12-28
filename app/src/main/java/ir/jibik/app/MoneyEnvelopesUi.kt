@@ -97,6 +97,7 @@ internal fun MoneyEnvelopesSection(store: LocalLedgerStore, envelopes: List<Mone
             title = { JibikDialogHeading(if (old == null) "پاکت جدید" else "ویرایش پاکت", "برنامه پس‌انداز شخصی") },
             text = {
                 Column(Modifier.fillMaxWidth().jibikScrollableBody(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TinyAsrVoiceInput(enabled = !busy, hint = "نام پاکت را بگو") { title = it.take(60) }
                     OutlinedTextField(title, { title = it.take(60) }, modifier = Modifier.fillMaxWidth(), label = { Text("نام پاکت") }, singleLine = true, enabled = !busy)
                     JibikTomanField(amount, { amount = it }, "مبلغ هدف", enabled = !busy)
                     if (old == null) JibikAccountChoice("حساب پشتوانه", eligible, account, { account = it }, enabled = !busy)
