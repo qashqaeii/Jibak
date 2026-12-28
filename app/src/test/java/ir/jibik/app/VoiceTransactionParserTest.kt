@@ -48,4 +48,19 @@ class VoiceTransactionParserTest {
     @Test fun suggestsFoodCategory() {
         assertEquals("خوراک", VoiceTransactionParser.categorySuggestion("هزینه ناهار", false))
     }
+    @Test fun parsesFinalStreamingExpenseWithPunctuation() {
+        val draft = VoiceTransactionParser.parse("مبلغ ۲۰۰ هزار تومن بابت پنل پیامکی.")
+        assertEquals("200000", draft.amount)
+        assertEquals("پنل پیامکی", draft.note)
+    }
+    @Test fun parsesFinalStreamingIncomeWithPunctuation() {
+        val draft = VoiceTransactionParser.parse("مبلغ ۲۵۰ هزار تومان درآمد از ربات وی‌پی‌ان.")
+        assertEquals("250000", draft.amount)
+        assertEquals(LedgerKind.INCOME, draft.kind)
+    }
+    @Test fun acceptsSentencePunctuationButNotDecimal() {
+        assertEquals("200000", VoiceTransactionParser.parse("هزینه ۲۰۰ هزار تومان. بابت خرید").amount)
+        assertNull(VoiceTransactionParser.parse("هزینه ۲.۵ میلیون تومان.").amount)
+        assertNull(VoiceTransactionParser.parse("هزینه ۲٫۵ میلیون تومان.").amount)
+    }
 }
