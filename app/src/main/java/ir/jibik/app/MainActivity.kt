@@ -1451,6 +1451,7 @@ private fun Home(
     ) {
         BrandHeader()
         BalanceCard(summary, amountsVisible, onToggleAmounts)
+        JibikSectionTitle("ثبت سریع", "")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onNewExpense, modifier = Modifier.weight(1f)) { Text("− ثبت هزینه", fontSize = 13.sp) }
             OutlinedButton(onClick = onNewIncome, modifier = Modifier.weight(1f)) { Text("+ ثبت درآمد", fontSize = 13.sp) }
@@ -1458,7 +1459,7 @@ private fun Home(
         TextButton(onClick = onItemizedPurchase, modifier = Modifier.fillMaxWidth()) {
             Text("ثبت خرید چندقلمی", fontSize = 12.sp)
         }
-        JibikSectionTitle("خلاصه " + monthTitle)
+        JibikSectionTitle("خلاصه " + monthTitle, "")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MetricCard("درآمد", monthTotals.incomeToman, Mint, Modifier.weight(1f), amountsVisible)
             MetricCard("هزینه", monthTotals.expenseToman, Coral, Modifier.weight(1f), amountsVisible)
