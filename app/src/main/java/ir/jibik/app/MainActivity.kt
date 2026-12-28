@@ -464,6 +464,7 @@ private fun JibikApp(
         }
     }
     var showAdd by remember { mutableStateOf(false) }
+    var voiceFirst by remember { mutableStateOf(false) }
     var editOriginal by remember { mutableStateOf<LedgerRecord?>(null) }
     var repeatRecord by remember { mutableStateOf<LedgerRecord?>(null) }
     var addKind by remember { mutableStateOf(LedgerKind.EXPENSE) }
@@ -554,6 +555,18 @@ private fun JibikApp(
                     )
                 },
             )
+        },
+        floatingActionButton = {
+            if (!keyboardVisible && !isSaving && !showAdd && accounts.any { !it.archived }) {
+                JibikGlobalVoiceButton {
+                    editOriginal = null
+                    repeatRecord = null
+                    addTargetAccountId = null
+                    addKind = LedgerKind.EXPENSE
+                    voiceFirst = true
+                    showAdd = true
+                }
+            }
         },
         bottomBar = {
             // Navigation never competes with a text editor for the screen.
@@ -1132,12 +1145,14 @@ private fun JibikApp(
             accounts = accounts.filterNot { it.archived },
             customCategories = customCategories,
             initialKind = addKind,
+            voiceFirst = voiceFirst,
             initialTargetAccountId = addTargetAccountId,
             repeatRecord = editOriginal ?: repeatRecord,
             editing = editOriginal != null,
             isSaving = isSaving,
             onDismiss = { if (!isSaving) {
                 showAdd = false
+                            voiceFirst = false
                 addTargetAccountId = null
                 repeatRecord = null
                 editOriginal = null
@@ -1160,6 +1175,7 @@ private fun JibikApp(
                                 selectedTransactionId = record.id
                             }
                             showAdd = false
+                            voiceFirst = false
                             addTargetAccountId = null
                             repeatRecord = null
                             notifications.showSnackbar(
@@ -2159,6 +2175,7 @@ private fun AddTransactionDialog(
     accounts: List<Account>,
     customCategories: List<CustomCategoryEntity>,
     initialKind: LedgerKind,
+    voiceFirst: Boolean = false,
     initialTargetAccountId: String? = null,
     editing: Boolean = false,
     repeatRecord: LedgerRecord? = null,
@@ -2249,6 +2266,8 @@ private fun AddTransactionDialog(
                 )
                 TinyAsrVoiceInput(
                     enabled = !isSaving,
+                    autoStart = voiceFirst,
+                    hint = "مثلاً دویست هزار تومان بابت خرید از حساب ملت",
                     onRecognized = { speech ->
                         val draft = VoiceTransactionParser.parse(speech)
                         draft.kind?.let { selected ->

@@ -32,6 +32,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.Executors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,6 +136,7 @@ private fun recordPcm(
 internal fun TinyAsrVoiceInput(
     enabled: Boolean,
     hint: String = "برای ورود اطلاعات صحبت کن",
+    autoStart: Boolean = false,
     onRecognized: (String) -> Unit,
 ) {
     val latestResult by rememberUpdatedState(onRecognized)
@@ -226,6 +231,13 @@ internal fun TinyAsrVoiceInput(
         else status = "اجازه دسترسی به میکروفون داده نشد."
     }
 
+    LaunchedEffect(Unit) {
+        if (autoStart && enabled) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) beginRecording()
+            else permission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             stop.set(true)
@@ -234,7 +246,7 @@ internal fun TinyAsrVoiceInput(
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(JibikStyle.forest.copy(alpha = 0.045f), RoundedCornerShape(14.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().background(JibikStyle.forest.copy(alpha = if (recording || busy) 0.07f else 0.025f), RoundedCornerShape(14.dp)).padding(if (recording || busy) 10.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -295,4 +307,24 @@ internal fun TinyAsrVoiceInput(
                 color = JibikStyle.ink, lineHeight = 19.sp)
         }
     }
+}
+
+/** Global entry opens the same editable transaction draft, never saves automatically. */
+@Composable
+internal fun JibikGlobalVoiceButton(onClick: () -> Unit) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        containerColor = JibikStyle.forest,
+        contentColor = androidx.compose.ui.graphics.Color.White,
+        icon = {
+            Canvas(Modifier.size(22.dp).semantics { contentDescription = "میکروفون" }) {
+                val w = size.width; val h = size.height
+                val ink = androidx.compose.ui.graphics.Color.White
+                drawRoundRect(ink, Offset(w*.36f,h*.08f), Size(w*.28f,h*.53f), CornerRadius(w*.14f))
+                drawArc(ink, 0f, 180f, false, Offset(w*.22f,h*.26f), Size(w*.56f,h*.48f), style = Stroke(w*.075f, cap = StrokeCap.Round))
+                drawLine(ink, Offset(w*.5f,h*.74f), Offset(w*.5f,h*.92f), w*.075f, StrokeCap.Round)
+            }
+        },
+        text = { Text("ثبت صوتی") },
+    )
 }
