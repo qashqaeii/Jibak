@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -56,7 +57,17 @@ internal object TinyAsrNative {
     val session = Mutex()
     val inference = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     val isAvailable: Boolean = runCatching { System.loadLibrary("jibik_tinyasr") }.isSuccess
+    external fun stream(modelPath: String, vadPath: String, bridge: TinyAsrStreamBridge): String
     external fun transcribe(modelPath: String, vadPath: String, pcm: ShortArray): String
+}
+
+/** Bounded by the 30-second capture limit; JNI consumes chunks on its dedicated worker. */
+internal class TinyAsrStreamBridge(private val preview: (String) -> Unit) {
+    private val queue = java.util.concurrent.LinkedBlockingQueue<ShortArray>()
+    fun offer(chunk: ShortArray) { queue.offer(chunk) }
+    fun finish() { queue.offer(ShortArray(0)) }
+    @androidx.annotation.Keep fun nextChunk(): ShortArray = queue.take()
+    @androidx.annotation.Keep fun publish(text: String) = preview(text)
 }
 
 /** Captures no more than 30 seconds to a temporary in-memory buffer. */
@@ -64,6 +75,7 @@ internal object TinyAsrNative {
 private fun recordPcm(
     stop: AtomicBoolean,
     onRecorder: (AudioRecord?) -> Unit,
+    onChunk: (ShortArray) -> Unit,
     onLevel: (Float, Int) -> Unit,
 ): ShortArray {
     val min = AudioRecord.getMinBufferSize(
@@ -90,7 +102,9 @@ private fun recordPcm(
             if (stop.get()) break
             check(n >= 0) { "خواندن از میکروفون ناموفق بود: $n" }
             if (n == 0) continue
-            pieces.add(buffer.copyOf(n))
+            val chunk = buffer.copyOf(n)
+            pieces.add(chunk)
+            onChunk(chunk)
             total += n
             val rms = kotlin.math.sqrt((0 until n).sumOf { buffer[it].toDouble() * buffer[it] } / n) / 32768.0
             onLevel((rms * 12).toFloat().coerceIn(0f, 1f), total / 16000)
@@ -132,6 +146,7 @@ internal fun TinyAsrVoiceInput(
     var seconds by remember { mutableStateOf(0) }
     var percent by remember { mutableStateOf(0) }
     var status by remember { mutableStateOf("پردازش خصوصی روی گوشی") }
+    var liveText by remember { mutableStateOf("") }
     var lastTranscript by remember { mutableStateOf<String?>(null) }
 
     val beginRecording: () -> Unit = begin@{
@@ -149,6 +164,7 @@ internal fun TinyAsrVoiceInput(
         seconds = 0
         percent = 0
         lastTranscript = null
+        liveText = ""
         busy = true
         currentJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
@@ -159,17 +175,27 @@ internal fun TinyAsrVoiceInput(
                 recording = true
                 busy = false
                 status = "در حال شنیدن... برای پایان روی توقف بزن."
-                val pcm = withContext(Dispatchers.IO) {
-                    recordPcm(stop, { active -> recorder = active }) { level, elapsed ->
-                        levels = levels.drop(1) + level
-                        seconds = elapsed
+                val result = kotlinx.coroutines.coroutineScope {
+                    val bridge = TinyAsrStreamBridge { text ->
+                        if (!stop.get()) liveText = text
                     }
-                }
-                recording = false
-                busy = true
-                status = "در حال تبدیل گفتار به متن روی دستگاه..."
-                val result = withContext(TinyAsrNative.inference) {
-                    TinyAsrNative.transcribe(ready.model, ready.vad, pcm)
+                    val decoding = async(TinyAsrNative.inference) {
+                        TinyAsrNative.stream(ready.model, ready.vad, bridge)
+                    }
+                    try {
+                        withContext(Dispatchers.IO) {
+                            recordPcm(stop, { active -> recorder = active }, bridge::offer) { level, elapsed ->
+                                levels = levels.drop(1) + level
+                                seconds = elapsed
+                            }
+                        }
+                    } finally {
+                        bridge.finish()
+                    }
+                    recording = false
+                    busy = true
+                    status = "در حال نهایی‌سازی متن..."
+                    decoding.await()
                 }
                 if (result.startsWith("TINYASR_ERROR:")) {
                     error(result.removePrefix("TINYASR_ERROR:"))
@@ -257,6 +283,7 @@ internal fun TinyAsrVoiceInput(
                     drawLine(ink, Offset(step*(i+.5f), (size.height-h)/2), Offset(step*(i+.5f),(size.height+h)/2), step*.38f, StrokeCap.Round)
                 }
             }
+            if (liveText.isNotBlank()) Text(liveText, fontSize = 14.sp, color = JibikStyle.ink, lineHeight = 21.sp)
             Text("زمان ضبط: $seconds / ۳۰ ثانیه", fontSize = 11.sp, color = JibikStyle.muted)
         } else if (!busy && lastTranscript == null) {
             Text(hint, fontSize = 12.sp, color = JibikStyle.muted)
