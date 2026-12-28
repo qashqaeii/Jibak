@@ -28,6 +28,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.Color
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.Executors
@@ -81,7 +84,7 @@ private fun recordPcm(
     onRecorder: (AudioRecord?) -> Unit,
     onChunk: (ShortArray) -> Unit,
     onLevel: (Float, Int) -> Unit,
-): ShortArray {
+): Unit {
     val min = AudioRecord.getMinBufferSize(
         16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
     )
@@ -91,7 +94,6 @@ private fun recordPcm(
         AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
         maxOf(4_096, min),
     )
-    val pieces = ArrayList<ShortArray>()
     var total = 0
     var voiced = 0
     var silence = 0
@@ -107,7 +109,6 @@ private fun recordPcm(
             check(n >= 0) { "خواندن از میکروفون ناموفق بود: $n" }
             if (n == 0) continue
             val chunk = buffer.copyOf(n)
-            pieces.add(chunk)
             onChunk(chunk)
             total += n
             val rms = kotlin.math.sqrt((0 until n).sumOf { buffer[it].toDouble() * buffer[it] } / n) / 32768.0
@@ -123,13 +124,7 @@ private fun recordPcm(
         recorder.release()
     }
     if (total < 8_000) error("برای تشخیص، حداقل نیم ثانیه صحبت کن.")
-    return ShortArray(total).also { pcm ->
-        var position = 0
-        for (piece in pieces) {
-            piece.copyInto(pcm, position)
-            position += piece.size
-        }
-    }
+
 }
 
 @Composable
@@ -143,13 +138,14 @@ internal fun TinyAsrVoiceInput(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stop = remember { AtomicBoolean(false) }
-    var recorder by remember { mutableStateOf<AudioRecord?>(null) }
+    val recorder = remember { AtomicReference<AudioRecord?>(null) }
     var currentJob by remember { mutableStateOf<Job?>(null) }
     var recording by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var levels by remember { mutableStateOf(List(15) { 0f }) }
     var seconds by remember { mutableStateOf(0) }
     var percent by remember { mutableStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("پردازش خصوصی روی گوشی") }
     var liveText by remember { mutableStateOf("") }
     var lastTranscript by remember { mutableStateOf<String?>(null) }
@@ -165,6 +161,7 @@ internal fun TinyAsrVoiceInput(
             return@begin
         }
         stop.set(false)
+        failed = false
         levels = List(15) { 0f }
         seconds = 0
         percent = 0
@@ -189,7 +186,7 @@ internal fun TinyAsrVoiceInput(
                     }
                     try {
                         withContext(Dispatchers.IO) {
-                            recordPcm(stop, { active -> recorder = active }, bridge::offer) { level, elapsed ->
+                            recordPcm(stop, { active -> recorder.set(active) }, bridge::offer) { level, elapsed ->
                                 levels = levels.drop(1) + level
                                 seconds = elapsed
                             }
@@ -206,6 +203,7 @@ internal fun TinyAsrVoiceInput(
                     error(result.removePrefix("TINYASR_ERROR:"))
                 }
                 if (result.isBlank()) {
+                    failed = true
                     status = "گفتار قابل تشخیصی دریافت نشد. دوباره امتحان کن."
                 } else {
                     lastTranscript = result
@@ -215,11 +213,12 @@ internal fun TinyAsrVoiceInput(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                status = "خطای تشخیص گفتار: " + (error.message ?: "خطای نامشخص")
+                failed = true
+                status = "تشخیص گفتار انجام نشد. دوباره تلاش کن."
             } finally {
                 recording = false
                 busy = false
-                recorder = null
+                recorder.set(null)
                 TinyAsrNative.session.unlock()
             }
         }
@@ -228,7 +227,7 @@ internal fun TinyAsrVoiceInput(
         ActivityResultContracts.RequestPermission(),
     ) { allowed ->
         if (allowed) beginRecording()
-        else status = "اجازه دسترسی به میکروفون داده نشد."
+        else { failed = true; status = "اجازه دسترسی به میکروفون داده نشد." }
     }
 
     LaunchedEffect(Unit) {
@@ -241,7 +240,7 @@ internal fun TinyAsrVoiceInput(
     DisposableEffect(Unit) {
         onDispose {
             stop.set(true)
-            runCatching { recorder?.stop() }
+            runCatching { recorder.get()?.stop() }
             currentJob?.cancel()
         }
     }
@@ -257,7 +256,7 @@ internal fun TinyAsrVoiceInput(
                 onClick = {
                     if (recording) {
                         stop.set(true)
-                        runCatching { recorder?.stop() }
+                        runCatching { recorder.get()?.stop() }
                         status = "در حال پایان ضبط..."
                     } else if (ContextCompat.checkSelfPermission(
                             context, Manifest.permission.RECORD_AUDIO
@@ -280,11 +279,14 @@ internal fun TinyAsrVoiceInput(
             }
             if (busy || recording) TextButton(onClick = {
                 stop.set(true)
-                runCatching { recorder?.stop() }
+                runCatching { recorder.get()?.stop() }
                 currentJob?.cancel()
                 status = "ورود صوتی لغو شد."
             }) { Text("لغو") }
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = JibikStyle.forest)
+        }
+        if (busy && percent in 1..99) {
+            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(), color = JibikStyle.forest)
         }
         if (recording) {
             val ink = JibikStyle.forest
@@ -296,14 +298,18 @@ internal fun TinyAsrVoiceInput(
                 }
             }
             if (liveText.isNotBlank()) Text(liveText, fontSize = 14.sp, color = JibikStyle.ink, lineHeight = 21.sp)
-            Text("زمان ضبط: $seconds / ۳۰ ثانیه", fontSize = 11.sp, color = JibikStyle.muted)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("در حال شنیدن", fontSize = 11.sp, color = JibikStyle.forest)
+                Text("%02d:%02d".format(seconds / 60, seconds % 60), fontSize = 11.sp, color = JibikStyle.muted)
+            }
+            LinearProgressIndicator(progress = { (seconds / 30f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = JibikStyle.forest)
         } else if (!busy && lastTranscript == null) {
             Text(hint, fontSize = 12.sp, color = JibikStyle.muted)
         }
         Text(status + if (busy && percent in 1..99) " ($percent٪)" else "",
-            fontSize = 12.sp, color = JibikStyle.muted, lineHeight = 18.sp)
+            fontSize = 12.sp, color = if (failed) Color(0xFFB3261E) else JibikStyle.muted, lineHeight = 18.sp)
         lastTranscript?.let {
-            Text("متن تشخیص‌داده‌شده: $it", fontSize = 12.sp,
+            Text("متن آماده: $it", modifier = Modifier.fillMaxWidth().background(JibikStyle.forest.copy(alpha = 0.06f), RoundedCornerShape(10.dp)).padding(8.dp), fontSize = 13.sp,
                 color = JibikStyle.ink, lineHeight = 19.sp)
         }
     }
