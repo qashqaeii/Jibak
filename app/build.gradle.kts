@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Bump for every distributable update; never change applicationId.
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 10
+        versionName = "0.1.9"
         // Direct distribution: no access to SMS inbox or background messages.
         buildConfigField("boolean", "BANK_SMS_AVAILABLE", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -2283,6 +2283,7 @@ private fun AddTransactionDialog(
                         LedgerKind.TRANSFER -> "مبلغ انتقال"
                     },
                     enabled = !isSaving,
+                    voiceEnabled = false,
                 )
                 JibikAccountChoice(
                     title = if (kind == LedgerKind.INCOME)

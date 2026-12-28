@@ -114,6 +114,7 @@ internal fun JibikTomanField(
     modifier: Modifier = Modifier,
     allowZero: Boolean = false,
     enabled: Boolean = true,
+    voiceEnabled: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
     val number = parseTomanDraft(value)
@@ -144,7 +145,7 @@ internal fun JibikTomanField(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         )
-        TinyAsrVoiceInput(enabled = enabled, hint = "مبلغ را به تومان بگو") { speech ->
+        if (voiceEnabled) TinyAsrVoiceInput(enabled = enabled, hint = "مبلغ را به تومان بگو") { speech ->
             VoiceTransactionParser.parse(speech).amount?.let(onValueChange)
         }
         if (formattedPreview != null && (number!! > 0L || allowZero)) {

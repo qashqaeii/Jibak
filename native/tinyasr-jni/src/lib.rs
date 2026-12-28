@@ -4,6 +4,12 @@ use jni::objects::{JClass, JShortArray, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
 use tinyasr::{Models, Transcription, Word};
+use std::cell::RefCell;
+
+// Cache per dedicated inference thread; never share mutable model state across threads.
+thread_local! {
+    static MODEL_CACHE: RefCell<Option<(String, String, Models)>> = RefCell::new(None);
+}
 
 fn append_words(out: &mut String, words: Vec<Word>) {
     for word in words {
@@ -23,9 +29,15 @@ fn recognise(env: &mut JNIEnv, model: JString, vad: JString, pcm: JShortArray) -
     }
     let mut samples = vec![0i16; size];
     env.get_short_array_region(&pcm, 0, &mut samples).map_err(|e| e.to_string())?;
-    let mut models = Models::load_file(&model_path, &vad_path).map_err(str::to_string)?;
-    models.set_threads(2);
-    let mut transcript = Transcription::new(&models, "fa", 4)?;
+    MODEL_CACHE.with(|cache| {
+    let mut cached = cache.borrow_mut();
+    if !cached.as_ref().is_some_and(|(m, v, _)| m == &model_path && v == &vad_path) {
+        let mut models = Models::load_file(&model_path, &vad_path).map_err(str::to_string)?;
+        models.set_threads(2);
+        *cached = Some((model_path, vad_path, models));
+    }
+    let models = &cached.as_ref().ok_or("model unavailable")?.2;
+    let mut transcript = Transcription::new(models, "fa", 4)?;
     let mut result = String::new();
     // Stream one second at a time into the bounded-window full-context recognizer.
     for part in samples.chunks(16_000) {
@@ -40,6 +52,7 @@ fn recognise(env: &mut JNIEnv, model: JString, vad: JString, pcm: JShortArray) -
         append_words(&mut result, words);
     }
     Ok(result.trim().to_owned())
+    })
 }
 
 #[no_mangle]

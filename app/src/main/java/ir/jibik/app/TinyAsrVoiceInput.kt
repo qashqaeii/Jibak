@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +53,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Only this JNI bridge is used: no Android SpeechRecognizer / Google dependency. */
 internal object TinyAsrNative {
+    val session = Mutex()
+    val inference = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     val isAvailable: Boolean = runCatching { System.loadLibrary("jibik_tinyasr") }.isSuccess
     external fun transcribe(modelPath: String, vadPath: String, pcm: ShortArray): String
 }
@@ -134,13 +140,17 @@ internal fun TinyAsrVoiceInput(
             status = "کتابخانه بومی TinyASR در این نسخه نصب نشده است."
             return@begin
         }
+        if (!TinyAsrNative.session.tryLock()) {
+            status = "ورود صوتی دیگری در حال اجراست."
+            return@begin
+        }
         stop.set(false)
         levels = List(15) { 0f }
         seconds = 0
         percent = 0
         lastTranscript = null
         busy = true
-        currentJob = scope.launch {
+        currentJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
                 status = "آماده‌سازی مدل فارسی..."
                 val ready = withContext(Dispatchers.IO) {
@@ -158,7 +168,7 @@ internal fun TinyAsrVoiceInput(
                 recording = false
                 busy = true
                 status = "در حال تبدیل گفتار به متن روی دستگاه..."
-                val result = withContext(Dispatchers.Default) {
+                val result = withContext(TinyAsrNative.inference) {
                     TinyAsrNative.transcribe(ready.model, ready.vad, pcm)
                 }
                 if (result.startsWith("TINYASR_ERROR:")) {
@@ -179,6 +189,7 @@ internal fun TinyAsrVoiceInput(
                 recording = false
                 busy = false
                 recorder = null
+                TinyAsrNative.session.unlock()
             }
         }
     }
@@ -229,6 +240,12 @@ internal fun TinyAsrVoiceInput(
                 }
                 Text(if (recording) "  پایان ضبط" else "  ورود صوتی")
             }
+            if (busy || recording) TextButton(onClick = {
+                stop.set(true)
+                runCatching { recorder?.stop() }
+                currentJob?.cancel()
+                status = "ورود صوتی لغو شد."
+            }) { Text("لغو") }
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = JibikStyle.forest)
         }
         if (recording) {
