@@ -2,13 +2,23 @@ package ir.jibik.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +58,7 @@ internal object TinyAsrNative {
 private fun recordPcm(
     stop: AtomicBoolean,
     onRecorder: (AudioRecord?) -> Unit,
+    onLevel: (Float, Int) -> Unit,
 ): ShortArray {
     val min = AudioRecord.getMinBufferSize(
         16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -60,6 +71,8 @@ private fun recordPcm(
     )
     val pieces = ArrayList<ShortArray>()
     var total = 0
+    var voiced = 0
+    var silence = 0
     try {
         check(recorder.state == AudioRecord.STATE_INITIALIZED) { "میکروفون راه‌اندازی نشد." }
         recorder.startRecording()
@@ -73,6 +86,10 @@ private fun recordPcm(
             if (n == 0) continue
             pieces.add(buffer.copyOf(n))
             total += n
+            val rms = kotlin.math.sqrt((0 until n).sumOf { buffer[it].toDouble() * buffer[it] } / n) / 32768.0
+            onLevel((rms * 12).toFloat().coerceIn(0f, 1f), total / 16000)
+            if (rms > 0.012) { voiced += n; silence = 0 } else silence += n
+            if (voiced >= 8000 && silence >= 32000) break
         }
     } finally {
         onRecorder(null)
@@ -94,8 +111,10 @@ private fun recordPcm(
 @Composable
 internal fun TinyAsrVoiceInput(
     enabled: Boolean,
+    hint: String = "برای ورود اطلاعات صحبت کن",
     onRecognized: (String) -> Unit,
 ) {
+    val latestResult by rememberUpdatedState(onRecognized)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stop = remember { AtomicBoolean(false) }
@@ -103,8 +122,10 @@ internal fun TinyAsrVoiceInput(
     var currentJob by remember { mutableStateOf<Job?>(null) }
     var recording by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var levels by remember { mutableStateOf(List(15) { 0f }) }
+    var seconds by remember { mutableStateOf(0) }
     var percent by remember { mutableStateOf(0) }
-    var status by remember { mutableStateOf("آزمایش مدل فارسی TinyASR تلگرام • پردازش روی گوشی") }
+    var status by remember { mutableStateOf("پردازش خصوصی روی گوشی") }
     var lastTranscript by remember { mutableStateOf<String?>(null) }
 
     val beginRecording: () -> Unit = begin@{
@@ -114,6 +135,10 @@ internal fun TinyAsrVoiceInput(
             return@begin
         }
         stop.set(false)
+        levels = List(15) { 0f }
+        seconds = 0
+        percent = 0
+        lastTranscript = null
         busy = true
         currentJob = scope.launch {
             try {
@@ -125,7 +150,10 @@ internal fun TinyAsrVoiceInput(
                 busy = false
                 status = "در حال شنیدن... برای پایان روی توقف بزن."
                 val pcm = withContext(Dispatchers.IO) {
-                    recordPcm(stop) { active -> recorder = active }
+                    recordPcm(stop, { active -> recorder = active }) { level, elapsed ->
+                        levels = levels.drop(1) + level
+                        seconds = elapsed
+                    }
                 }
                 recording = false
                 busy = true
@@ -140,8 +168,8 @@ internal fun TinyAsrVoiceInput(
                     status = "گفتار قابل تشخیصی دریافت نشد. دوباره امتحان کن."
                 } else {
                     lastTranscript = result
-                    onRecognized(result)
-                    status = "متن به فرم منتقل شد؛ قبل از ثبت مبلغ و توضیحات را بررسی کن."
+                    latestResult(result)
+                    status = "متن آماده است؛ پیش از ذخیره بررسی کن."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -169,7 +197,7 @@ internal fun TinyAsrVoiceInput(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().background(JibikStyle.forest.copy(alpha = 0.045f), RoundedCornerShape(14.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -188,8 +216,33 @@ internal fun TinyAsrVoiceInput(
                     ) beginRecording()
                     else permission.launch(Manifest.permission.RECORD_AUDIO)
                 },
-            ) { Text(if (recording) "توقف ضبط" else "ورود صوتی آزمایشی") }
+            ) {
+                val ink = JibikStyle.forest
+                Canvas(Modifier.size(20.dp)) {
+                    val w = size.width; val h = size.height
+                    if (recording) drawRoundRect(ink, Offset(w*.27f,h*.27f), Size(w*.46f,h*.46f), CornerRadius(w*.08f))
+                    else {
+                        drawRoundRect(ink, Offset(w*.36f,h*.08f), Size(w*.28f,h*.53f), CornerRadius(w*.14f))
+                        drawArc(ink, 0f, 180f, false, Offset(w*.22f,h*.26f), Size(w*.56f,h*.48f), style = Stroke(w*.075f, cap = StrokeCap.Round))
+                        drawLine(ink, Offset(w*.5f,h*.74f), Offset(w*.5f,h*.92f), w*.075f, StrokeCap.Round)
+                    }
+                }
+                Text(if (recording) "  پایان ضبط" else "  ورود صوتی")
+            }
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = JibikStyle.forest)
+        }
+        if (recording) {
+            val ink = JibikStyle.forest
+            Canvas(Modifier.fillMaxWidth().height(30.dp)) {
+                val step = size.width / levels.size
+                levels.forEachIndexed { i, level ->
+                    val h = size.height * (0.12f + level * 0.88f)
+                    drawLine(ink, Offset(step*(i+.5f), (size.height-h)/2), Offset(step*(i+.5f),(size.height+h)/2), step*.38f, StrokeCap.Round)
+                }
+            }
+            Text("زمان ضبط: $seconds / ۳۰ ثانیه", fontSize = 11.sp, color = JibikStyle.muted)
+        } else if (!busy && lastTranscript == null) {
+            Text(hint, fontSize = 12.sp, color = JibikStyle.muted)
         }
         Text(status + if (busy && percent in 1..99) " ($percent٪)" else "",
             fontSize = 12.sp, color = JibikStyle.muted, lineHeight = 18.sp)

@@ -29,16 +29,18 @@ internal object VoiceTransactionParser {
     fun parse(transcript: String): VoiceTransactionDraft {
         val text = clean(transcript).trim()
         val kind = when {
-            Regex("درآمد|حقوق|دریافتی|واریز").containsMatchIn(text) -> LedgerKind.INCOME
             Regex("انتقال|جابه جایی|جابجایی").containsMatchIn(text) -> LedgerKind.TRANSFER
+            Regex("درآمد|حقوق|دریافتی|واریز").containsMatchIn(text) -> LedgerKind.INCOME
             Regex("هزینه|خرج|خرید|پرداخت").containsMatchIn(text) -> LedgerKind.EXPENSE
             else -> null
         }
         val amount = extractAmount(text)?.takeIf { it > 0L }?.toString()
-        return VoiceTransactionDraft(kind, amount, transcript.trim().take(180))
+        val note = Regex("(?:بابت|برای)\\s+(.+)").find(text)?.groupValues?.get(1) ?: transcript.trim()
+        return VoiceTransactionDraft(kind, amount, note.take(180))
     }
 
     private fun extractAmount(text: String): Long? {
+        if (Regex("(?:نیم|ممیز|منفی|اعشار)|[٫.]").containsMatchIn(text)) return null
         val tokens = Regex("[0-9۰-۹٠-٩][0-9۰-۹٠-٩,٬]*|[آ-ی]+")
             .findAll(text).map { it.value }.toList()
         var fallback: Long? = null

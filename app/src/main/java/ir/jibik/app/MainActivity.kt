@@ -2253,15 +2253,25 @@ private fun AddTransactionDialog(
                         val draft = VoiceTransactionParser.parse(speech)
                         draft.kind?.let { selected ->
                             if (selected != LedgerKind.TRANSFER || accounts.size > 1) {
+                                if (selected != kind) category = if (selected == LedgerKind.INCOME) "حقوق و دستمزد" else "خوراک"
                                 kind = selected
-                                category = if (selected == LedgerKind.INCOME) "حقوق و دستمزد" else "خوراک"
                             }
                         }
                         draft.amount?.let { amount = it }
                         note = draft.note
+                        if (kind == LedgerKind.EXPENSE) {
+                            val suggestion = when {
+                                Regex("فراز|اسمس|پیامک|اشتراک|اینترنت").containsMatchIn(speech) -> "قبوض و ارتباطات"
+                                Regex("تاکسی|بنزین|اسنپ").containsMatchIn(speech) -> "حمل‌ونقل"
+                                Regex("ناهار|شام|رستوران|میوه").containsMatchIn(speech) -> "خوراک"
+                                Regex("دارو|پزشک").containsMatchIn(speech) -> "سلامت"
+                                else -> null
+                            }
+                            if (suggestion != null && isSelectableCategory(suggestion, false, customCategories)) category = suggestion
+                        }
                     },
                 )
-                if (accounts.size < 2) {
+                if (kind == LedgerKind.TRANSFER && accounts.size < 2) {
                     JibikFormHint("برای انتقال پول بین حساب‌ها باید حداقل دو حساب داشته باشی.")
                 }
                 JibikTomanField(

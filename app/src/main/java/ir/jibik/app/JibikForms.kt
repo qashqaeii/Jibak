@@ -144,6 +144,9 @@ internal fun JibikTomanField(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+        TinyAsrVoiceInput(enabled = enabled, hint = "مبلغ را به تومان بگو") { speech ->
+            VoiceTransactionParser.parse(speech).amount?.let(onValueChange)
+        }
         if (formattedPreview != null && (number!! > 0L || allowZero)) {
             Text(
                 formattedPreview, fontSize = 12.sp,
